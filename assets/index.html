@@ -1,0 +1,139 @@
+<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>DrumEdit</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}body{margin:auto;background:#11141b;color:#f6f7fc;font:14px Arial,sans-serif;max-width:780px;height:100vh;height:100dvh;display:flex;flex-direction:column;padding:0 10px env(safe-area-inset-bottom)}header,nav,.row{display:flex;align-items:center;gap:6px;padding:8px 0}b{font-size:19px;letter-spacing:-.7px}b i{color:#bcfa75;font-style:normal}button{background:#272c38;color:inherit;border:0;border-radius:10px;font:600 13px Arial;padding:0 10px;height:40px;cursor:pointer;touch-action:manipulation;white-space:nowrap}button:active{transform:scale(.94)}button:disabled{opacity:.35}button.on,.main{background:#bafb79;color:#142014}header svg{width:26px}small,#name{color:#aab3c4;font-size:12px}#name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}nav{padding:0 0 9px}nav button{height:33px;font-size:18px}main{overflow:auto;flex:1;background:#faf9f5;border-radius:15px;color:#1b2232;position:relative;min-height:110px;scrollbar-width:thin}article{border-bottom:1px solid #dfe0df;padding:9px 7px 3px}article.active{background:#f3f8e9}article div{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:bold;color:#6b7482;padding-left:6px}article span{color:#b24b13;font-weight:normal}section{overflow:auto;scrollbar-width:thin}canvas{display:block;cursor:pointer}footer{padding-bottom:9px}.row button{min-width:37px;padding:0 8px}#sel{flex:1;font-size:13px;font-weight:bold}.keys{display:grid;grid-template-columns:37% 1fr;gap:12px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px}#dur{grid-template-columns:repeat(2,1fr)}.grid button{font-size:12px;padding:0 1px;height:42px}.grid small{display:block;font-size:10px;color:inherit;opacity:.8}.keys label{font-size:11px;letter-spacing:1px;color:#adb6c8;text-transform:uppercase}.tools{display:flex;gap:5px;margin-top:8px}.tools button{flex:1;padding:0 3px;font-size:12px}.red{color:#ffaaa3}#msg{position:fixed;left:50%;transform:translateX(-50%);bottom:42%;width:max-content;max-width:90%;padding:13px;background:#262c39;color:white;border-radius:12px;box-shadow:0 5px 25px #0003;pointer-events:none;line-height:1.45}dialog{border:none;background:#242a35;color:white;border-radius:18px;width:min(92%,390px);line-height:1.6}dialog::backdrop{background:#0009}input{width:82px;padding:8px;background:#fff;border:0;border-radius:6px;font-size:16px;user-select:auto}select{font-size:16px;padding:7px} @media(max-width:370px){button{padding:0 6px}.grid button,.tools button{font-size:11px}.keys{gap:6px}.row{gap:4px}body{padding:0 6px}header svg{display:none}}@media(max-height:570px){body{min-height:540px}.grid button{height:36px}}
+</style>
+<header><svg viewBox="0 0 30 30" stroke="#bafb79" stroke-width="4" stroke-linecap="round"><path d="M3 12v6M11 4v22M19 9v12M27 6v18"/></svg><b>Drum<i>Edit</i></b><div style="flex:1"></div><button onclick="el('file').click()">Открыть PDF</button><button class=main onclick="save()">↓ PDF</button><input id=file type=file hidden accept=".pdf,application/pdf"></header>
+<nav><span id=name></span><button id=meter style="font-size:13px" onclick="settings()"></button><button id=undo onclick="back(hist,future)" aria-label="Отменить">↶</button><button id=redo onclick="back(future,hist)" aria-label="Повторить">↷</button><button onclick="el('help').showModal()">?</button></nav>
+<main id=sheet></main>
+<footer><div class=row><button onclick="step(-1)">❮</button><span id=sel></span><button onclick="step(1)">❯</button><button onclick="swap(-1)">← Сдвиг</button><button onclick="swap(1)">Сдвиг →</button></div>
+<div class=keys><div><label>Длительность</label><div class=grid id=dur></div></div><div><label>Инструменты</label><div class=grid id=pads></div></div></div>
+<div class=tools><button onclick="insert(-1)">+ До</button><button onclick="insert(1)">+ После</button><button onclick="edit(()=>cur().n=[])">Пауза</button><button class=red onclick="removeNote()">Удалить</button><button onclick="addBar()">+ Такт</button></div></footer>
+<div id=msg hidden></div>
+<dialog id=help><b>Как править партию</b><p>Открой PDF из DrumStudio или попробуй на примере. Коснись ноты или паузы на стане. Длинные строки можно листать вбок.</p><p>Зелёные клавиши показывают все инструменты в этот момент. Нажми ещё раз, чтобы убрать один удар. Для замены отключи старый и включи новый.</p><p>Длительность общая для всей вертикали. Точка прибавляет половину. «Сдвиг» меняет соседние позиции местами в такте. «Пауза» сохраняет время, «Удалить» сокращает такт.</p><p>«+ До» и «+ После» вставляют паузу. Оранжевое число показывает разницу с размером в долях целой ноты. Размер и темп меняются вверху.</p><p>↓ PDF сохранит отдельную копию. Её можно открыть здесь снова. Поддерживаются векторные PDF DrumStudio с привычной разметкой и файлы DrumEdit. Сканы не поддерживаются.</p><button class=main onclick="this.parentNode.close()">Понятно</button></dialog>
+<dialog id=conf><form id=frm><b>Параметры партии</b><p>Темп <input id=bpm type=number min=10 max=400 required> BPM</p><p>Размер <input id=num type=number min=1 max=32 required> / <select id=den><option>1<option>2<option>4<option>8<option>16<option>32</select></p><button class=main>Применить</button> <button type=button onclick="el('conf').close()">Отмена</button></form></dialog>
+<script>
+const el=id=>document.getElementById(id),sheet=el('sheet'),kit=['Бочка','Малый','Хэт','Том 1','Том 2','Том 3','Откр. хэт','Ногой','Рим','Райд','Белл','Крэш'],pos=[35,15,-5,5,10,25,-5,45,15,-10,-10,-5],ds=[1,2,4,8,16,32],hist=[],future=[]
+let S={a:4,b:4,t:90,bars:Array.from({length:4},(_,j)=>Array.from({length:8},(_,i)=>({d:8,n:i%2?[2]:[i%4?1:0,2]})))},B=0,I=0,title='Пример',timer
+const bar=()=>S.bars[B],cur=()=>bar()[I],len=e=>64/e.d*(e.dot?1.5:1),delta=r=>r.reduce((n,e)=>n+len(e),0)-64*S.a/S.b
+function msg(s){clearTimeout(timer);el('msg').textContent=s;el('msg').hidden=false;timer=setTimeout(()=>el('msg').hidden=true,3600)}
+function state(){return JSON.stringify([S,B,I,title])}
+function edit(f){hist.push(state());if(hist.length>80)hist.shift();future.length=0;f();render(true)}
+function back(a,b){if(!a.length)return;b.push(state());[S,B,I,title]=JSON.parse(a.pop());render(true)}
+function step(k){let i=I+k;if(i<0){if(!B)return;B--;i=bar().length-1}else if(i>=bar().length){if(B===S.bars.length-1)return;B++;i=0}I=i;render(true)}
+function swap(k){if(!bar()[I+k])return msg('Граница такта');edit(()=>{let r=bar();[r[I],r[I+k]]=[r[I+k],r[I]];I+=k})}
+function insert(k){edit(()=>{let d=cur().d;if(k>0)I++;bar().splice(I,0,{d,n:[]})})}
+function removeNote(){edit(()=>{if(bar().length>1){bar().splice(I,1);I=Math.max(0,I-1)}else if(S.bars.length>1){S.bars.splice(B,1);B=Math.min(B,S.bars.length-1)}else cur().n=[]})}
+function addBar(){edit(()=>{S.bars.splice(++B,0,Array.from({length:S.a},()=>({d:S.b,n:[]})));I=0})}
+function settings(){el('bpm').value=S.t;el('num').value=S.a;el('den').value=S.b;el('conf').showModal()}
+el('frm').onsubmit=e=>{e.preventDefault();edit(()=>{S.a=+el('num').value;S.b=+el('den').value;S.t=+el('bpm').value});el('conf').close()}
+function key(id,h,f){let b=document.createElement('button');b.innerHTML=h;b.onclick=f;el(id).append(b)}
+ds.forEach(d=>key('dur','1/'+d,()=>edit(()=>cur().d=d)))
+key('dur','• Точка',()=>edit(()=>cur().dot=!cur().dot))
+key('dur','1/64',()=>edit(()=>cur().d=64))
+kit.forEach((s,k)=>key('pads',s,()=>edit(()=>{let n=cur().n;cur().n=n.includes(k)?n.filter(v=>v!==k):[...n,k]})))
+function draw(c,r,w,sel){
+const gap=(w-46)/r.length,x=i=>40+gap*(i+.5),ink='#1b2232'
+function line(a,b,u,v,t=1){c.lineWidth=t;c.beginPath();c.moveTo(a,b);c.lineTo(u,v);c.stroke()}
+function oval(a,b,u,v,h=false){c.beginPath();c.ellipse(a,b,u,v,-.32,0,Math.PI*2);c.lineWidth=1.6;h?c.stroke():c.fill()}
+c.save();c.translate(0,48)
+if(sel>=0){c.fillStyle='#bcf77e';c.beginPath();(c.roundRect||c.rect).call(c,x(sel)-Math.min(gap/2,19),-45,Math.min(gap,38),105,8);c.fill()}
+c.strokeStyle='#858b96';for(let j=0;j<=40;j+=10)line(2,j,w-3,j,.8)
+c.strokeStyle=c.fillStyle=ink;for(let j of [6,12,w-3])line(j,0,j,40,j<13?3:1.6)
+c.font='bold 17px Arial';c.textAlign='center';c.fillText(S.a,26,16);c.fillText(S.b,26,36)
+let clock=0,prev=0
+r.forEach((e,i)=>{
+let a=x(i),f=Math.log2(e.d)-2,top=-32,join=i&&prev>0&&f>0&&clock%16!==0
+if(!e.n.length){
+if(f<0)c.fillRect(a-5,e.d===1?10:16,10,4)
+else if(!f){let p=[[0,6],[5,14],[0,21],[5,27],[-1,26],[2,33]];p.slice(1).forEach(([u,v],j)=>line(a+p[j][0],p[j][1],a+u,v,2.4))}
+else{line(a+4,18-5*f,a-3,33,1.7);for(let j=0;j<f;j++){oval(a-3,17-5*j,2.5,2.5);line(a-3,18-5*j,a+4,16-5*j,1.6)}}
+}else{
+for(let k of e.n){let y=pos[k];if(y<=-10)line(a-8,y,a+8,y)
+if([0,1,3,4,5].includes(k))oval(a,y,5,3.7,e.d<=2)
+else{line(a-4,y-4,a+4,y+4,2);line(a+4,y-4,a-4,y+4,2);if(k===6)oval(a,y-11,3,3,true);if(k===11)oval(a,y,6,6,true);if(k===10)oval(a,y-9,2,2)}
+}
+if(e.d>1)line(a+4,Math.max(...e.n.map(k=>pos[k])),a+4,top,1.6)
+let next=r[i+1],right=next&&next.n.length&&(clock+len(e))%16?Math.log2(next.d)-2:0
+for(let j=0;j<f;j++){let y=top+6*j;if(join&&prev>j)line(x(i-1)+4,y,a+4,y,3.5)
+else if(right<=j){if(join||right>0)line(a+4,y,a+4+(join?-9:9),y,3);else{c.beginPath();c.moveTo(a+4,y);c.bezierCurveTo(a+6,y+5,a+13,y+5,a+10,y+13);c.lineWidth=2;c.stroke()}}}
+}
+if(e.dot)oval(a+10,e.n.length?pos[e.n[0]]-2:23,1.8,1.8)
+prev=e.n.length?f:0;clock+=len(e)
+});c.restore()}
+function render(focus=false){
+el('meter').textContent=S.a+'/'+S.b+' · '+S.t+' BPM';el('name').textContent=title;el('undo').disabled=!hist.length;el('redo').disabled=!future.length
+el('sel').textContent='Такт '+(B+1)+' · '+(I+1)+'/'+bar().length
+;[...el('dur').children].forEach((b,k)=>b.classList.toggle('on',k===6?!!cur().dot:cur().d===(ds[k]||64)))
+;[...el('pads').children].forEach((b,k)=>b.classList.toggle('on',cur().n.includes(k)))
+let old=sheet.scrollTop,scroll=[...sheet.querySelectorAll('section')].map(e=>e.scrollLeft)
+sheet.replaceChildren()
+S.bars.forEach((r,j)=>{
+let row=document.createElement('article'),d=delta(r),g=64;while(g>1&&d%g)g/=2
+row.className=B===j?'active':'';row.innerHTML='<div>ТАКТ '+(j+1)+(d?'<span>'+(d>0?'+':'')+d/g+'/'+64/g+'</span>':'')+'</div><section><canvas></canvas></section>';sheet.append(row)
+let p=row.lastChild,c=p.firstChild,w=Math.max(p.clientWidth,46+r.length*34);c.width=w*2;c.height=224;c.style.width=w+'px';c.style.height='112px';let ctx=c.getContext('2d');ctx.scale(2,2);draw(ctx,r,w,j===B?I:-1)
+p.scrollLeft=scroll[j]||0
+c.onclick=e=>{B=j;I=Math.max(0,Math.min(r.length-1,Math.floor((e.clientX-c.getBoundingClientRect().left-40)*r.length/(w-46))));render(true)}
+if(j===B&&focus){let x=40+(I+.5)*(w-46)/r.length;if(x<p.scrollLeft+18||x>p.scrollLeft+p.clientWidth-18)p.scrollLeft=x-p.clientWidth/2}
+})
+sheet.scrollTop=old;if(focus)sheet.children[B].scrollIntoView({block:'nearest'})}
+window.onresize=()=>render();render()
+function parseRow(s){
+let hollow=Array.from(s.matchAll(/1 1 1 RG 1 1 1 rg\n([\d.]+) [-\d.]+ m/g),m=>+m[1]-2.9),events=[],heads=[],stems=[],flags=[],beams=[],marks=[]
+for(let m of s.matchAll(/^([\d.]+) ([-\d.]+) m\n([\d.]+) ([-\d.]+) l\nS/gm)){
+let [,x,y,u,v]=m.map(Number),dx=Math.round(u-x)
+if(x<34)continue
+if(dx===8&&v-y===8)heads.push([x+4,({[-5]:2,[-10]:9,15:8,45:7})[y+4]??2])
+if(dx===0&&v<y)stems.push(x)
+if(dx===-6&&v===32)events.push({x,d:4*2**Math.round((19-y)/5),n:[]})
+if(dx===5&&y===6)events.push({x,d:4,n:[]})
+if(y===v&&Math.abs(dx)>9&&x<525)beams.push([Math.min(x,u),Math.max(x,u),y])
+}
+for(let m of s.matchAll(/^([\d.]+) (10|16) 10 4 re/gm))events.push({x:+m[1]+5,d:m[2]==10?1:2,n:[]})
+for(let m of s.matchAll(/^([\d.]+) ([-\d.]+) m\n[^\n]+ c\nS/gm))flags.push(+m[1])
+for(let m of s.matchAll(/^\.945[^\n]+ cm\n(?:\/G\d+ gs\n)?([\d.]+) ([-\d.]+) m/gm))heads.push([+m[1]-4.7,({35:0,15:1,5:3,10:4,25:5})[m[2]]??1])
+for(let m of s.matchAll(/^([\d.]+) (-\d+) m\n(?:[^\n]+ c\n){8}h\n([Sf])/gm))marks.push([+m[1],+m[2],m[3]])
+for(let [x,k] of heads){
+let a=events.find(e=>e.n.length&&Math.abs(e.x-x)<1)
+if(!a){let t=x+4,f=flags.filter(u=>Math.abs(u-t)<1).length+new Set(beams.filter(([u,v])=>t>=u-.2&&t<=v+.2).map(b=>b[2])).size
+a={x,d:stems.some(u=>Math.abs(u-t)<1)?(hollow.some(u=>Math.abs(u-x)<1)?2:4*2**Math.min(4,f)):1,n:[]};events.push(a)}
+if(k===2||k===9){let mark=marks.find(([u])=>u>x&&u<x+8);if(mark)k=k===9?10:mark[1]===-5?11:6}
+a.n.push(k)
+}
+return events.sort((a,b)=>a.x-b.x).map(({d,n})=>({d,n}))}
+async function readPDF(buf){
+let bytes=new Uint8Array(buf),raw=new TextDecoder('latin1').decode(bytes)
+if(!raw.startsWith('%PDF'))throw Error()
+let data=raw.match(/\n%DrumEdit1 ([A-Za-z0-9+/=]+)/)
+if(data){let a=JSON.parse(atob(data[1]));if([a.a,a.b,a.t].every(Number.isInteger)&&a.bars.length&&a.bars.every(r=>r.length&&r.every(e=>[...ds,64].includes(e.d)&&e.n.every(k=>Number.isInteger(k)&&kit[k]))))return a;throw Error()}
+let bars=[],info
+for(let m of raw.matchAll(/<<[^<>]{0,300}\/FlateDecode[^<>]{0,200}>>\s*stream\r?\n/g)){
+let start=m.index+m[0].length,L=+m[0].match(/\/Length\s+(\d+)/)?.[1];if(!L)continue
+let s;try{s=await new Response(new Blob([bytes.slice(start,start+L)]).stream().pipeThrough(new DecompressionStream('deflate'))).text()}catch{continue}
+if(!s.includes('531 0 l'))continue
+let decode=t=>Array.from(t.matchAll(/<([\dA-Fa-f]{4})> Tj/g),z=>String.fromCharCode(parseInt(z[1],16)+27)).join('')
+let h=decode(s.split('ET')[0]).match(/DrumStudio\s+(\d+)\/(\d+)\s+(\d+) BPM/);if(!h)continue
+info={a:+h[1],b:+h[2],t:+h[3]}
+for(let row of s.split('0 0 m\n531 0 l').slice(1)){
+let r=parseRow(row),id=parseInt(decode(row.split('12 Tf')[1]?.split('ET')[0]||''))
+if(!r.length)throw Error()
+if(id===bars.length&&bars.length)bars.at(-1).push(...r);else bars.push(r)
+}}
+if(!bars.length)throw Error();return {...info,bars}}
+el('file').onchange=async e=>{let file=e.target.files[0];if(!file)return;e.target.value=''
+try{let a=await readPDF(await file.arrayBuffer());edit(()=>{S=a;B=I=0;title=file.name.replace(/\.pdf$/i,'');sheet.scrollTop=0});let n=S.bars.filter(delta).length;msg('Тактов загружено — '+S.bars.length+(n?'. Тактов для проверки — '+n:' • '+S.t+' BPM'))}catch{msg('Не удалось прочитать ноты. Выбери исходный PDF DrumStudio или копию DrumEdit.')}}
+function pdf(){
+let obj=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'],pages=[],rows=[]
+S.bars.forEach((r,j)=>{for(let k=0;k<r.length;k+=16)rows.push([k?r.slice(k,k+16):r.slice(0,16),j+1+(k?'...':'')])})
+for(let i=0;i<rows.length;i+=6){
+let s='1 0 0 -1 0 842 cm\n1 J 1 j\n',out=t=>s+=t+'\n',txt=(t,x,y,z)=>out('BT /F '+z+' Tf 1 0 0 -1 '+x+' '+y+' Tm ('+t+') Tj ET')
+txt('DrumEdit     '+S.a+'/'+S.b+'     '+S.t+' BPM',32,30,14);txt(i/6+1+' / '+Math.ceil(rows.length/6),515,30,12)
+let c={save(){out('q')},restore(){out('Q')},translate(x,y){out('1 0 0 1 '+x+' '+y+' cm')},beginPath(){},moveTo(x,y){out(x+' '+y+' m')},lineTo(x,y){out(x+' '+y+' l')},stroke(){out(this.lineWidth+' w S')},fill(){out('f')},fillRect(x,y,w,h){out([x,y,w,h,'re f'].join(' '))},fillText(t,x,y){txt(t,x-4.5*String(t).length,y,16)},bezierCurveTo(...v){out(v.join(' ')+' c')},ellipse(x,y,a,b,r){for(let j=0;j<=32;j++){let u=a*Math.cos(j*Math.PI/16),v=b*Math.sin(j*Math.PI/16);out((x+u*Math.cos(r)-v*Math.sin(r)).toFixed(2)+' '+(y+v*Math.cos(r)+u*Math.sin(r)).toFixed(2)+(j?' l':' m'))}out('h')},set strokeStyle(v){out(v==='#858b96'?'.49 G':'0 G')}}
+rows.slice(i,i+6).forEach(([r,n],j)=>{c.save();c.translate(32,48+129*j);txt(n,0,9,10);draw(c,r,531,-1);c.restore()})
+let id=obj.length;pages.push(id+' 0 R');obj.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+s.length+' >>\nstream\n'+s+'endstream')
+}
+obj[2]='<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.join(' ')+'] >>'
+let str='%PDF-1.4\n%DrumEdit1 '+btoa(JSON.stringify(S))+'\n',xref='0000000000 65535 f \n'
+for(let j=1;j<obj.length;j++){xref+=String(str.length).padStart(10,'0')+' 00000 n \n';str+=j+' 0 obj\n'+obj[j]+'\nendobj\n'}
+return str+'xref\n0 '+obj.length+'\n'+xref+'trailer\n<< /Size '+obj.length+' /Root 1 0 R >>\nstartxref\n'+str.length+'\n%%EOF\n'}
+function save(){if(window.DrumAndroid){DrumAndroid.save(title.replace(/-edit$/,'')+'-edit.pdf',pdf());return}let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([pdf()],{type:'application/pdf'}));a.download=title.replace(/-edit$/,'')+'-edit.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+</script></html>
