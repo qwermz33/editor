@@ -6,12 +6,18 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.*;
 import android.widget.Toast;
-import java.io.OutputStream;
+import java.io.*;
+import android.content.res.Configuration;
+import android.database.Cursor;
+import android.provider.OpenableColumns;
+import android.util.Base64;
+import org.json.JSONObject;
+import java.util.zip.InflaterInputStream;
 import java.nio.charset.StandardCharsets;
 
 public final class MainActivity extends Activity {
     private WebView web;
-    private ValueCallback<Uri[]> chooser;
+    private volatile String incoming;
     private String pending;
 
     @Override public void onCreate(Bundle state) {
@@ -27,25 +33,11 @@ public final class MainActivity extends Activity {
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(true);
+        settings.setAllowContentAccess(false);
+        if (android.os.Build.VERSION.SDK_INT >= 29) settings.setForceDark(WebSettings.FORCE_DARK_OFF);
         settings.setBlockNetworkLoads(true);
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest req) {
-                return true;
-            }
-        });
-        web.setWebChromeClient(new WebChromeClient() {
-            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                                                       FileChooserParams params) {
-                if (chooser != null) chooser.onReceiveValue(null);
-                chooser = callback;
-                try {
-                    startActivityForResult(document(Intent.ACTION_OPEN_DOCUMENT), 1);
-                } catch (RuntimeException ex) {
-                    chooser.onReceiveValue(null);
-                    chooser = null;
-                    message("Не удалось открыть выбор файлов");
-                }
                 return true;
             }
         });
@@ -59,7 +51,66 @@ public final class MainActivity extends Activity {
     private void message(String text) {
         Toast.makeText(this,text,Toast.LENGTH_SHORT).show();
     }
+    private byte[] readLimited(InputStream input) throws IOException {
+        if (input == null) throw new IOException();
+        try (InputStream in = input; ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[16384];
+            for (int n; (n = in.read(buf)) != -1;) {
+                if (out.size() + n > 12 * 1024 * 1024) throw new IOException("limit");
+                out.write(buf,0,n);
+            }
+            return out.toByteArray();
+        }
+    }
+
+    private void importDocument(Uri uri) {
+        new Thread(() -> {
+            try {
+                String name = "DrumEdit.pdf";
+                try (Cursor c = getContentResolver().query(uri,
+                        new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
+                    if (c != null && c.moveToFirst() && !c.isNull(0)) name = c.getString(0);
+                } catch (RuntimeException ignored) {}
+                byte[] bytes = readLimited(getContentResolver().openInputStream(uri));
+                incoming = Base64.encodeToString(bytes, Base64.NO_WRAP);
+                String call = "receivePDF(" + JSONObject.quote(name) + ")";
+                runOnUiThread(() -> web.evaluateJavascript(call,null));
+            } catch (Exception ex) {
+                String why = "limit".equals(ex.getMessage()) ? "PDF больше 12 МБ" : "Нет доступа к файлу. Скопируйте PDF в Загрузки.";
+                runOnUiThread(() -> message(why));
+            }
+        }).start();
+    }
+
     public final class PdfBridge {
+        @JavascriptInterface public boolean night() {
+            return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        }
+        @JavascriptInterface public void draft(String json) {
+            getPreferences(MODE_PRIVATE).edit().putString("last",json).apply();
+        }
+        @JavascriptInterface public String restore() {
+            return getPreferences(MODE_PRIVATE).getString("last","");
+        }
+        @JavascriptInterface public void open() {
+            runOnUiThread(() -> {
+                try { startActivityForResult(document(Intent.ACTION_OPEN_DOCUMENT),1); }
+                catch (RuntimeException e) { message("Не удалось открыть выбор файлов"); }
+            });
+        }
+        @JavascriptInterface public String take() {
+            String result = incoming;
+            incoming = null;
+            return result;
+        }
+        @JavascriptInterface public String inflate(String data) {
+            try {
+                InputStream stream = new ByteArrayInputStream(Base64.decode(data,Base64.DEFAULT));
+                return new String(readLimited(new InflaterInputStream(stream)), StandardCharsets.ISO_8859_1);
+            } catch (Exception e) { return ""; }
+        }
+
         @JavascriptInterface public void save(String name,String pdf) {
             if (pdf == null || !pdf.startsWith("%PDF-") || name == null) return;
             runOnUiThread(() -> {
@@ -79,10 +130,7 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
-        if (request == 1 && chooser != null) {
-            chooser.onReceiveValue(uri == null ? null : new Uri[]{uri});
-            chooser = null;
-        }
+        if (request == 1 && uri != null) importDocument(uri);
         if (request == 2) {
             String content = pending;
             pending = null;

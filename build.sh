@@ -9,7 +9,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/classes" "$work/dex"
 "$sdk/aapt2" compile --dir res -o "$work/res.zip"
-sed "s/android:versionCode=\"1\"/android:versionCode=\"${VERSION_CODE:-1}\"/" AndroidManifest.xml > "$work/AndroidManifest.xml"
+sed "s/android:versionCode=\"[0-9]*\"/android:versionCode=\"${VERSION_CODE:-2}\"/" AndroidManifest.xml > "$work/AndroidManifest.xml"
 "$sdk/aapt2" link -I "$platform" --manifest "$work/AndroidManifest.xml" -A assets -o "$work/base.apk" "$work/res.zip"
 javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$platform" -d "$work/classes" MainActivity.java
 jar cf "$work/classes.jar" -C "$work/classes" .
